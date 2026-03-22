@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <title>Teia Galáctica</title>
+  <style>
+    :root{ --bg:#020617; --accent:#60a5fa; --text:#f1f5f9; --card:#0f172a; --danger:#ef4444; --success:#16a34a; --secondary:#334155; }
+    *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; outline:none; touch-action:none; user-select:none; }
+    html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; overflow:hidden; }
+    #app{ position:fixed; inset:0; overflow:hidden; }
+    #scene{ position:absolute; inset:0; transform-origin:0 0; cursor:grab; }
+    #scene.is-panning{ cursor:grabbing; }
+
+    .node{ position:absolute; border-radius:50%; display:flex; align-items:center; justify-content:center;
+      transform:translate(-50%,-50%); z-index:10;
+      box-shadow:0 4px 20px rgba(0,0,0,0.5);
+      border:2px solid rgba(255,255,255,0.15);
+      cursor:pointer; }
+    .node.selected{ border:3px solid white !important; box-shadow:0 0 30px rgba(96,165,250,0.4); z-index:25; }
+    .node.is-dragging{ z-index:99999 !important; border:3px solid #f59e0b !important; box-shadow:0 0 40px rgba(245,158,11,0.7); }
+    .node .name{ font-weight:800; text-align:center; pointer-events:none; color:white; text-shadow:0 2px 5px rgba(0,0,0,0.8); width:92%; white-space:nowrap; overflow:hidden; display:block; }
+    .node .marker-badge{ position:absolute; top:-4px; right:-4px; background:#f59e0b; border-radius:50%; width:14px; height:14px; display:flex; align-items:center; justify-content:center; font-size:8px; font-weight:900; color:#000; pointer-events:none; border:1px solid #000; }
+    .node.multi-selected{ border:3px solid #a78bfa !important; box-shadow:0 0 20px rgba(167,139,250,0.5); }
+
+    .top-bar{ position:fixed; top:env(safe-area-inset-top,10px); left:8px; right:8px; display:flex; align-items:center; gap:6px; z-index:2000; }
+    .top-btn{ height:40px; padding:0 14px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.1); color:white; font-weight:bold; font-size:13px; backdrop-filter:blur(15px); display:flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer; }
+    #hamburger-btn{ width:40px; height:40px; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; flex-shrink:0; }
+    #hamburger-btn span{ display:block; width:18px; height:2px; background:white; border-radius:2px; transition:background 0.2s; }
+    #hamburger-btn.dragging-active span{ background:#f59e0b; }
+    #search-container{ flex:1; display:flex; gap:4px; min-width:0; }
+    #search-input{ flex:1; height:40px; min-width:0; background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:0 12px; color:white; font-size:14px; font-family:inherit; touch-action:auto; user-select:text; }
+
+    .sheet{ position:fixed; left:0; right:0; bottom:0; transform:translateY(110%); transition:0.4s cubic-bezier(0.1,0.9,0.2,1); z-index:1000; padding:15px; padding-bottom:env(safe-area-inset-bottom,20px); pointer-events:none; }
+    .sheet.open{ transform:translateY(0); pointer-events:all; }
+    .card{ background:var(--card); border-radius:28px; padding:20px; border:1px solid rgba(255,255,255,0.1); max-width:500px; margin:0 auto; box-shadow:0 -15px 50px rgba(0,0,0,0.8); }
+
+    .config-panel{ display:none; margin-top:12px; border-top:1px solid rgba(255,255,255,0.1); padding-top:12px; }
+    .config-panel.show{ display:block; }
+    .sub-panel{ background:rgba(255,255,255,0.03); padding:12px; border-radius:14px; margin-bottom:10px; }
+
+    .btn{ border:none; background:#1e293b; color:#fff; border-radius:16px; padding:14px; font-weight:700; cursor:pointer; width:100%; font-size:14px; display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px; touch-action:manipulation; }
+    .btn.primary{ background:var(--accent); color:#020617; }
+    .btn.danger{ color:var(--danger); background:rgba(239,68,68,0.1); border:1px solid var(--danger); }
+    .btn.secondary{ background:var(--secondary); color:white; }
+    .btn.warn{ color:#f59e0b; background:rgba(245,158,11,0.1); border:1px solid #f59e0b; }
+    .btn.purple{ color:#a78bfa; background:rgba(167,139,250,0.1); border:1px solid #a78bfa; }
+    .btn.icon-only{ width:44px; height:44px; flex-shrink:0; padding:0; font-size:18px; margin-bottom:0; }
+    .btn.small{ padding:8px 14px; font-size:12px; border-radius:10px; margin-bottom:0; }
+
+    input[type=range]{ width:100%; height:8px; accent-color:var(--accent); background:#1e293b; border-radius:8px; -webkit-appearance:none; margin:8px 0; touch-action:none; }
+
+    .overlay-panel{ position:fixed; inset:0; background:var(--bg); z-index:3000; display:none; flex-direction:column; padding:20px; padding-top:75px; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
+    .overlay-panel.show{ display:flex; }
+    .overlay-panel *{ touch-action:pan-y; }
+    .overlay-panel input, .overlay-panel textarea{ touch-action:auto; user-select:text; }
+    .close-overlay{ position:absolute; top:18px; right:18px; padding:10px 20px; border-radius:12px; border:none; color:white; font-weight:bold; cursor:pointer; font-size:14px; touch-action:manipulation; }
+
+    #create-trigger{ position:fixed; width:62px; height:62px; background:var(--success); color:white; border-radius:50%; display:none; align-items:center; justify-content:center; font-size:32px; font-weight:bold; z-index:5000; box-shadow:0 0 25px rgba(22,163,74,0.4); border:3px solid white; transform:translate(-50%,-50%); cursor:pointer; }
+    #geo-done-btn{ position:fixed; top:65px; right:12px; padding:10px 18px; background:var(--success); color:white; border-radius:12px; font-weight:bold; border:2px solid white; z-index:4000; display:none; font-size:13px; cursor:pointer; }
+    #backup-trigger{ position:fixed; bottom:18px; left:18px; width:22px; height:22px; background:rgba(15,23,42,0.7); border-radius:50%; color:rgba(255,255,255,0.6); z-index:2000; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(5px); font-size:11px; cursor:pointer; border:1px solid rgba(255,255,255,0.1); touch-action:manipulation; }
+
+    #heat-config{ display:none; position:fixed; bottom:230px; left:50%; transform:translateX(-50%); background:#0f172a; border:1px solid rgba(255,255,255,0.2); border-radius:18px; padding:18px; z-index:4500; width:270px; text-align:center; box-shadow:0 -10px 40px rgba(0,0,0,0.9); }
+    #heat-days-input{ width:100%; background:#1e293b; border:2px solid rgba(255,255,255,0.15); color:white; padding:12px; border-radius:12px; font-size:26px; text-align:center; font-family:inherit; touch-action:auto; user-select:text; margin-bottom:10px; }
+
+    .priority-item{ background:#0f172a; border-radius:14px; padding:14px; margin-bottom:8px; border:1px solid rgba(255,255,255,0.08); display:flex; align-items:center; gap:12px; cursor:pointer; touch-action:manipulation; }
+    .priority-dot{ width:14px; height:14px; border-radius:50%; flex-shrink:0; }
+    .priority-info{ flex:1; min-width:0; }
+    .priority-title{ font-weight:700; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .priority-sub{ font-size:12px; color:#94a3b8; margin-top:2px; }
+
+    .search-result-card{ background:#0f172a; border-radius:14px; padding:14px; margin-bottom:8px; border:2px solid transparent; cursor:pointer; touch-action:manipulation; transition:border-color 0.2s; }
+    .search-result-card:active{ opacity:0.8; }
+
+    .import-backup-item{ background:#0f172a; border-radius:12px; padding:12px; margin-bottom:8px; border:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; }
+
+    mark{ background:rgba(96,165,250,0.35); color:white; border-radius:3px; padding:0 2px; }
+
+    /* ── PAINEL DE TELAS ── */
+    #screens-panel{
+      position:fixed; top:0; left:0; bottom:0;
+      width:min(80%, 340px);
+      background:#0a1628; z-index:5500;
+      display:flex; flex-direction:column;
+      border-right:1px solid rgba(255,255,255,0.1);
+      box-shadow:6px 0 40px rgba(0,0,0,0.7);
+      transform:translateX(-105%);
+      transition:transform 0.3s cubic-bezier(0.2,0.9,0.3,1);
+      touch-action:pan-y;
+    }
+    #screens-panel.open{ transform:translateX(0); }
+    #screens-panel-backdrop{
+      position:fixed; inset:0; background:rgba(0,0,0,0); z-index:5400;
+      pointer-events:none; transition:background 0.3s;
+    }
+    #screens-panel-backdrop.open{ background:rgba(0,0,0,0.5); pointer-events:all; }
+    .screens-header{
+      padding:20px 16px 12px;
+      padding-top:calc(env(safe-area-inset-top,10px) + 20px);
+      border-bottom:1px solid rgba(255,255,255,0.08);
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    .screens-header h3{ margin:0; font-size:16px; font-weight:800; }
+    .screens-list{ flex:1; overflow-y:auto; padding:10px 12px; touch-action:pan-y; }
+    .screen-item{
+      background:#0f172a; border-radius:14px; padding:14px; margin-bottom:8px;
+      border:2px solid transparent; display:flex; align-items:center; gap:10px;
+      cursor:pointer; touch-action:manipulation;
+      transition:border-color 0.2s, background 0.2s;
+    }
+    .screen-item.active{ border-color:var(--accent); background:rgba(96,165,250,0.08); }
+    .screen-item.drop-target{ border-color:#f59e0b !important; background:rgba(245,158,11,0.12) !important; box-shadow:0 0 14px rgba(245,158,11,0.3); }
+    .screen-dot{ width:10px; height:10px; border-radius:50%; background:var(--accent); flex-shrink:0; }
+    .screen-dot.inactive{ background:#334155; }
+    .screen-name{ flex:1; font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .screen-count{ font-size:11px; color:#94a3b8; flex-shrink:0; }
+    .screens-add-btn{
+      margin:0 12px 12px; padding:14px;
+      background:rgba(22,163,74,0.15); border:1px solid var(--success);
+      color:var(--success); border-radius:14px; font-weight:700; font-size:14px;
+      text-align:center; cursor:pointer; touch-action:manipulation;
+    }
+    .screens-config-btn{
+      padding:12px 16px; border-top:1px solid rgba(255,255,255,0.08);
+      font-size:13px; color:#94a3b8; cursor:pointer;
+      display:flex; align-items:center; gap:8px; touch-action:manipulation;
+    }
+
+    /* ── POPUP OPÇÕES DE TELA ── */
+    #screen-options-overlay{
+      position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:6000;
+      display:none; align-items:flex-end; justify-content:flex-start;
+    }
+    #screen-options-overlay.show{ display:flex; }
+    #screen-options-box{
+      background:#0f172a; border-radius:22px 22px 0 0; padding:20px;
+      width:min(80%,340px); border:1px solid rgba(255,255,255,0.1);
+      border-bottom:none; animation:slideUp 0.3s cubic-bezier(0.2,0.9,0.3,1);
+    }
+    @keyframes slideUp{ from{ transform:translateY(100%); opacity:0; } to{ transform:translateY(0); opacity:1; } }
+
+    /* ── LIXEIRA / CONFIGS TELAS ── */
+    #screen-cfg-panel{ position:fixed; inset:0; background:var(--bg); z-index:6500; display:none; flex-direction:column; padding:20px; padding-top:75px; overflow-y:auto; }
+    #screen-cfg-panel.show{ display:flex; }
+    .trash-item{ background:#0f172a; border-radius:14px; padding:14px; margin-bottom:8px; border:1px solid rgba(255,255,255,0.08); }
+    .trash-item-header{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+    .trash-item-name{ font-weight:700; font-size:15px; flex:1; }
+    .trash-item-meta{ font-size:12px; color:#94a3b8; }
+    .trash-item-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+
+    /* ── SELEÇÃO MÚLTIPLA ── */
+    #select-mode-bar{
+      position:fixed; top:0; left:0; right:0; z-index:7000;
+      background:rgba(167,139,250,0.2); border-bottom:2px solid #a78bfa;
+      padding:10px 16px; padding-top:calc(env(safe-area-inset-top,10px) + 10px);
+      display:none; align-items:center; gap:10px;
+      backdrop-filter:blur(10px);
+    }
+    #select-mode-bar.show{ display:flex; }
+    #select-mode-bar span{ flex:1; font-size:13px; font-weight:700; color:#a78bfa; }
+    #sel-rect{
+      position:fixed; border:2px solid rgba(96,165,250,0.8);
+      background:rgba(96,165,250,0.1); pointer-events:none;
+      display:none; z-index:6999;
+    }
+    #sel-actions{
+      position:fixed; bottom:20px; right:20px; z-index:7000;
+      display:none; flex-direction:column; gap:10px; align-items:flex-end;
+    }
+    #sel-actions.show{ display:flex; }
+    #paste-fab{
+      position:fixed; bottom:20px; right:20px; z-index:7000;
+      width:64px; height:64px; border-radius:50%;
+      background:#a78bfa; color:white;
+      display:none; align-items:center; justify-content:center;
+      font-size:26px; font-weight:bold; cursor:pointer;
+      box-shadow:0 0 25px rgba(167,139,250,0.5); border:3px solid white;
+    }
+    #paste-fab.show{ display:flex; }
+
+    /* ── CLIPBOARD BAR ── */
+    #clipboard-bar{
+      position:fixed; bottom:50px; left:50%; transform:translateX(-50%);
+      background:#1e293b; border:1px solid rgba(255,255,255,0.15);
+      border-radius:20px; padding:10px 18px; font-size:13px; font-weight:700;
+      z-index:4000; white-space:nowrap; display:none; align-items:center; gap:10px;
+      box-shadow:0 4px 20px rgba(0,0,0,0.6);
+    }
+    #clipboard-bar.show{ display:flex; }
+
+    /* ── TOAST ── */
+    #toast{ position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(40px);
+      background:#1e293b; color:white; border-radius:14px; padding:12px 20px;
+      font-size:13px; font-weight:700; z-index:9999; opacity:0;
+      transition:all 0.3s; pointer-events:none; white-space:nowrap;
+      border:1px solid rgba(255,255,255,0.15); }
+    #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <button class="top-btn" id="hamburger-btn">
+      <span></span><span></span><span></span>
+    </button>
+    <button class="top-btn" onclick="resetCamera()">🎯</button>
+    <button class="top-btn" id="pause-btn" onclick="togglePause()">⏸️</button>
+    <div id="search-container">
+      <input type="text" id="search-input" placeholder="Buscar tópico..." enterkeyhint="search" onkeydown="if(event.key==='Enter') executeSearch()">
+      <button class="top-btn" onclick="executeSearch()" style="background:var(--accent);color:#020617;width:40px;touch-action:manipulation;">▶</button>
+    </div>
+    <button class="top-btn" style="background:var(--danger);touch-action:manipulation;" onclick="openPriorityList()">⚠️</button>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="scene">
+    <svg id="edges" style="position:absolute;width:100000px;height:100000px;left:-50000px;top:-50000px;pointer-events:none;"></svg>
+    <div id="nodes"></div>
+  </div>
+
+  <!-- SELECTION RECT -->
+  <div id="sel-rect"></div>
+
+  <!-- SELECT MODE BAR -->
+  <div id="select-mode-bar">
+    <span id="sel-mode-label">Arraste para selecionar bolinhas</span>
+    <button class="btn icon-only" onclick="exitSelectMode()" style="background:rgba(239,68,68,0.2);border:1px solid var(--danger);color:var(--danger);">✕</button>
+  </div>
+
+  <!-- SELECTION ACTIONS -->
+  <div id="sel-actions">
+    <button class="btn purple" onclick="multiCopy(false)" style="width:auto;padding:12px 20px;">📋 Copiar seleção</button>
+    <button class="btn warn" onclick="multiCopy(true)" style="width:auto;padding:12px 20px;">✂️ Recortar seleção</button>
+  </div>
+
+  <!-- PASTE FAB -->
+  <div id="paste-fab" onclick="showPastePoint()">📌</div>
+
+  <div id="create-trigger" onclick="confirmCreation()">+</div>
+  <div id="geo-done-btn" onclick="exitGeoMode()">✅ FINALIZAR</div>
+  <div id="backup-trigger" onclick="openBackupPanel()">☁️</div>
+
+  <!-- HEAT CONFIG POPUP -->
+  <div id="heat-config">
+    <p style="margin:0 0 8px;font-size:12px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Dias para ficar vermelha</p>
+    <input type="number" id="heat-days-input" min="1" max="9999" placeholder="5">
+    <div style="margin-bottom:12px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
+      <p style="margin:0 0 6px;font-size:12px;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Marcador</p>
+      <input type="text" id="marker-input-heat" placeholder="ex: filosofia, cap3 ..." style="width:100%;background:#1e293b;border:2px solid rgba(255,255,255,0.15);color:white;padding:10px;border-radius:10px;font-size:14px;font-family:inherit;touch-action:auto;user-select:text;margin-bottom:6px;">
+      <p style="margin:0;font-size:11px;color:#475569;">Vazio = universal. Mesmo marcador sincroniza "Lido".</p>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn secondary" style="margin:0;flex:1;" onclick="closeHeatConfig()">✕ Cancelar</button>
+      <button class="btn primary" style="margin:0;flex:1;" onclick="saveHeatConfig()">✓ Salvar</button>
+    </div>
+  </div>
+
+  <!-- SHEET PRINCIPAL -->
+  <div class="sheet" id="sheet">
+    <div class="card">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn primary" style="flex:1;font-size:16px;padding:16px;" onclick="openReader()">📖 LER CONTEÚDO</button>
+        <button class="btn icon-only" id="mute-trigger">🔔</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn primary" style="flex:1;" onclick="openBranchMenu()">🪄 RAMIFICAR</button>
+        <button class="btn" onclick="toggleDir()" style="flex:1;">🔄 SENTIDO</button>
+        <button class="btn icon-only" onclick="toggleConfig()">⚙️</button>
+      </div>
+      <div id="config-ui" class="config-panel">
+        <div class="sub-panel">
+          <label style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;font-weight:800;text-transform:uppercase;">TAMANHO <span id="vSc">1.0</span>x</label>
+          <input type="range" id="rSc" min="0.5" max="50" step="0.5" value="1.0">
+          <label style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;font-weight:800;text-transform:uppercase;">VELOCIDADE <span id="vSp">0.2</span></label>
+          <input type="range" id="rSp" min="0" max="1.0" step="0.1" value="0">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button class="btn" onclick="openEditor()">✏️ EDITAR</button>
+          <button class="btn primary" onclick="enterGeoMode()">💎 GEOMETRIA</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+          <button class="btn secondary" onclick="copyNode(false)">📋 COPIAR</button>
+          <button class="btn secondary" onclick="copyNode(true)">✂️ RECORTAR</button>
+        </div>
+        <button class="btn danger" onclick="delNode()" style="margin-top:8px;">🗑️ EXCLUIR</button>
+      </div>
+      <button class="btn secondary" onclick="closeAllUI()" style="margin-top:4px;margin-bottom:0;">FECHAR</button>
+    </div>
+  </div>
+
+  <!-- BRANCH MENU -->
+  <div class="sheet" id="branch-sheet">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:15px;">🪄 Ramificar</h3>
+        <button class="btn icon-only" onclick="closeBranchMenu()" style="background:transparent;">✕</button>
+      </div>
+      <button class="btn primary" onclick="addChild()">➕ Nova bolinha filha</button>
+      <div id="paste-btn-wrap" style="display:none;">
+        <button class="btn warn" onclick="pasteAsChild()">📌 COLAR como filha</button>
+      </div>
+      <button class="btn secondary" onclick="closeBranchMenu()" style="margin-top:4px;margin-bottom:0;">FECHAR</button>
+    </div>
+  </div>
+
+  <!-- LEITOR -->
+  <div id="reader" class="overlay-panel">
+    <button class="close-overlay" style="background:#ef4444;" onclick="closeReader()">FECHAR</button>
+    <div style="max-width:650px;margin:0 auto;width:100%;padding-bottom:40px;">
+      <h1 id="rt" style="margin-bottom:16px;"></h1>
+      <div id="rd" style="line-height:1.7;font-size:1.05rem;white-space:pre-wrap;background:rgba(255,255,255,0.03);padding:18px;border-radius:14px;"></div>
+    </div>
+  </div>
+
+  <!-- EDITOR -->
+  <div id="editor" class="overlay-panel">
+    <button class="close-overlay" style="background:#475569;" onclick="cancelEditor()">CANCELAR</button>
+    <div style="max-width:650px;margin:0 auto;width:100%;padding-bottom:40px;">
+      <h2 style="margin-bottom:16px;">Editar Tópico</h2>
+      <input id="et" placeholder="Título..." style="width:100%;background:#0f172a;border:2px solid #1e293b;color:white;padding:18px;border-radius:18px;margin-bottom:12px;font-size:18px;font-family:inherit;touch-action:auto;user-select:text;">
+      <textarea id="ed" placeholder="Descrição..." style="width:100%;background:#0f172a;border:2px solid #1e293b;color:white;padding:18px;border-radius:18px;margin-bottom:12px;font-size:16px;font-family:inherit;height:280px;resize:vertical;touch-action:auto;user-select:text;"></textarea>
+      <button class="btn primary" style="padding:20px;font-size:16px;" onclick="saveData()">💾 SALVAR</button>
+    </div>
+  </div>
+
+  <!-- BACKUP -->
+  <div id="backup-panel" class="overlay-panel">
+    <button class="close-overlay" style="background:#475569;" onclick="closePanel('backup-panel')">FECHAR</button>
+    <div style="max-width:500px;margin:0 auto;width:100%;padding-bottom:40px;">
+      <h2 style="margin-bottom:20px;">☁️ Backup</h2>
+      <button class="btn primary" onclick="exportData()">📥 EXPORTAR DADOS</button>
+      <input type="file" id="file-input" style="display:none;" accept=".txt,.json" onchange="importFromFile(this)">
+      <button class="btn" onclick="document.getElementById('file-input').click()">📤 IMPORTAR DADOS</button>
+      <div style="margin-top:24px;">
+        <h3 style="margin-bottom:4px;font-size:15px;color:#94a3b8;font-weight:700;">🕓 Backups antes de importação</h3>
+        <p style="color:#475569;font-size:12px;margin-bottom:12px;">Salvos automaticamente antes de cada importação</p>
+        <div id="import-backups"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRIORIDADES -->
+  <div id="priority-panel" class="overlay-panel">
+    <button class="close-overlay" style="background:#475569;" onclick="closePanel('priority-panel')">VOLTAR</button>
+    <div style="max-width:500px;margin:0 auto;width:100%;padding-bottom:40px;">
+      <h2 style="margin-bottom:6px;">📋 Todos os Tópicos</h2>
+      <p style="color:#94a3b8;font-size:13px;margin-bottom:14px;">Tela atual: <strong id="priority-screen-name"></strong></p>
+      <div style="margin-bottom:14px;">
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <input type="text" id="list-search-input" placeholder="Pesquisar em todos os tópicos..." style="flex:1;height:42px;background:#0f172a;border:1px solid rgba(255,255,255,0.15);border-radius:12px;padding:0 12px;color:white;font-size:13px;font-family:inherit;touch-action:auto;user-select:text;" onkeydown="if(event.key==='Enter') listSearch()">
+          <button class="top-btn" onclick="listSearch()" style="background:var(--accent);color:#020617;height:42px;width:42px;border-radius:12px;touch-action:manipulation;">🔍</button>
+          <button class="top-btn" onclick="clearListSearch()" style="height:42px;width:42px;border-radius:12px;touch-action:manipulation;">✕</button>
+        </div>
+        <div id="list-search-results"></div>
+      </div>
+      <div id="priority-list"></div>
+    </div>
+  </div>
+
+  <!-- PAINEL DE TELAS -->
+  <div id="screens-panel-backdrop"></div>
+  <div id="screens-panel">
+    <div class="screens-header">
+      <h3>📺 Telas</h3>
+      <button class="btn icon-only" id="close-screens-btn" style="background:transparent;font-size:16px;">✕</button>
+    </div>
+    <div class="screens-list" id="screens-list"></div>
+    <div class="screens-add-btn" id="screens-add-btn">+ Nova tela</div>
+    <div class="screens-config-btn" id="screens-cfg-btn">⚙️ Configurações &amp; Lixeira</div>
+  </div>
+
+  <!-- OPÇÕES DE TELA -->
+  <div id="screen-options-overlay">
+    <div id="screen-options-box">
+      <h3 id="screen-opt-title" style="margin:0 0 16px;font-size:15px;"></h3>
+      <input id="screen-name-input" placeholder="Nome da tela..." style="width:100%;background:#1e293b;border:2px solid rgba(255,255,255,0.15);color:white;padding:12px;border-radius:12px;font-size:15px;font-family:inherit;touch-action:auto;user-select:text;margin-bottom:12px;">
+      <button class="btn primary" onclick="saveScreenName()">💾 Salvar nome</button>
+      <button class="btn" onclick="duplicateScreen()">📋 Duplicar tela</button>
+      <button class="btn danger" onclick="requestDeleteScreen()">🗑️ Excluir tela</button>
+      <button class="btn secondary" onclick="closeScreenOptions()" style="margin-top:4px;margin-bottom:0;">Fechar</button>
+    </div>
+  </div>
+
+  <!-- CONFIGS / LIXEIRA DE TELAS -->
+  <div id="screen-cfg-panel">
+    <button class="close-overlay" style="background:#475569;" onclick="closeScreenCfg()">FECHAR</button>
+    <div style="max-width:500px;margin:0 auto;width:100%;padding-bottom:40px;">
+      <h2 style="margin-bottom:6px;">⚙️ Configurações de Telas</h2>
+      <p style="color:#94a3b8;font-size:13px;margin-bottom:20px;">Telas na lixeira são excluídas automaticamente após 30 dias.</p>
+      <button class="btn purple" onclick="startSelectMode()" style="margin-bottom:20px;">📦 Selecionar bolinhas para mover/copiar</button>
+      <h3 style="font-size:15px;color:#94a3b8;margin-bottom:12px;">🗑️ Lixeira de Telas</h3>
+      <div id="trash-list"></div>
+    </div>
+  </div>
+
+  <!-- CLIPBOARD BAR -->
+  <div id="clipboard-bar">
+    <span id="clipboard-label">📋 Copiado</span>
+    <button class="btn small danger" onclick="clearClipboard()" style="background:transparent;">✕</button>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   ESTADO
+═══════════════════════════════════════════════════════════════ */
+const SAVE_KEY = "teia_v2";
+const BACKUP_KEY = "teia_import_backups";
+const LEGACY_KEY = "teia_final";
+
+let state = loadState();
+
+function defaultState() {
+  return {
+    screens: { "s1": { id:"s1", name:"Inicial", view:{x:window.innerWidth/2,y:window.innerHeight/2,z:1} } },
+    screenOrder: ["s1"],
+    currentScreen: "s1",
+    nodes: {},
+    trash: []
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.screens && p.nodes !== undefined) return p;
+    }
+  } catch(e) {}
+  try {
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const old = JSON.parse(legacy);
+      if (old && old.nodes) {
+        const st = defaultState();
+        st.nodes = old.nodes || {};
+        Object.values(st.nodes).forEach(n => { if (!n.screenId) n.screenId = "s1"; });
+        return st;
+      }
+    }
+  } catch(e) {}
+  return defaultState();
+}
+
+function migrate() {
+  Object.values(state.nodes).forEach(n => {
+    if (n.lastRead === undefined) n.lastRead = Date.now();
+    if (n.heatEnabled === undefined) n.heatEnabled = true;
+    if (n.speed === undefined) n.speed = 0;
+    if (n.scale === undefined) n.scale = 1.0;
+    if (n.heatDays === undefined) n.heatDays = 5;
+    if (n.speed > 1.0) n.speed = 1.0;
+    if (n.speed < 0) n.speed = 0;
+    if (!n.screenId) n.screenId = state.currentScreen || "s1";
+    if (n.marker === undefined) n.marker = "";
+  });
+  if (!state.screens) state.screens = { "s1": { id:"s1", name:"Inicial", view:{x:window.innerWidth/2,y:window.innerHeight/2,z:1} } };
+  if (!state.screenOrder) state.screenOrder = Object.keys(state.screens);
+  if (!state.currentScreen) state.currentScreen = state.screenOrder[0] || "s1";
+  if (!state.trash) state.trash = [];
+  Object.values(state.screens).forEach(s => {
+    if (!s.view) s.view = {x:window.innerWidth/2,y:window.innerHeight/2,z:1};
+  });
+  const now = Date.now();
+  state.trash = (state.trash||[]).filter(t => (now - t.deletedAt) < 30*86400000);
+}
+migrate();
+
+function currentView() { return state.screens[state.currentScreen].view; }
+const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+
+/* ═══════════════════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════════════════ */
+function toast(msg, dur=2200) {
+  const el = document.getElementById('toast');
+  el.innerText = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), dur);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILIDADES
+═══════════════════════════════════════════════════════════════ */
+function escHtml(s) {
+  return (s||"").replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function getMarker(n) { return (n.marker||"").trim(); }
+
+/* ═══════════════════════════════════════════════════════════════
+   PAINÉIS GENÉRICOS
+═══════════════════════════════════════════════════════════════ */
+function openPanel(id) { document.getElementById(id).classList.add('show'); }
+function closePanel(id) { document.getElementById(id).classList.remove('show'); }
+
+function closeReader() {
+  closePanel('reader');
+  document.getElementById('reader').style.zIndex = '';
+  readerFromList = false;
+}
+
+function closeAllUI() {
+  document.getElementById("sheet").classList.remove("open");
+  document.getElementById("branch-sheet").classList.remove("open");
+  ['reader','editor','backup-panel','priority-panel'].forEach(id => closePanel(id));
+  document.getElementById("config-ui").classList.remove("show");
+  document.getElementById('reader').style.zIndex = '';
+  trigger.style.display = "none";
+  closeHeatConfig();
+  readerFromList = false;
+  if (!geoMode) { selectedId = null; buildUI(); }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PAINEL DE TELAS
+═══════════════════════════════════════════════════════════════ */
+let screensPanelOpen = false;
+let screenOptionsTarget = null;
+
+// Hamburger: clique simples = toggle. Enquanto arrastando nó e entrar na área = abre.
+const hamburgerBtn = document.getElementById('hamburger-btn');
+hamburgerBtn.addEventListener('click', () => toggleScreensPanel());
+hamburgerBtn.addEventListener('pointerenter', () => {
+  // Abre automaticamente se estiver arrastando uma bolinha (PC e touch)
+  if (draggingId && canMoveNode) openScreensPanel();
+});
+
+document.getElementById('close-screens-btn').addEventListener('click', closeScreensPanel);
+document.getElementById('screens-add-btn').addEventListener('click', addScreen);
+document.getElementById('screens-cfg-btn').addEventListener('click', openScreenCfg);
+document.getElementById('screens-panel-backdrop').addEventListener('click', closeScreensPanel);
+
+function toggleScreensPanel() {
+  if (screensPanelOpen) closeScreensPanel();
+  else openScreensPanel();
+}
+
+function openScreensPanel() {
+  screensPanelOpen = true;
+  renderScreensList();
+  document.getElementById('screens-panel').classList.add('open');
+  document.getElementById('screens-panel-backdrop').classList.add('open');
+  // Destaca hamburguer se arrastando bolinha
+  if (draggingId) hamburgerBtn.classList.add('dragging-active');
+}
+
+function closeScreensPanel() {
+  screensPanelOpen = false;
+  document.getElementById('screens-panel').classList.remove('open');
+  document.getElementById('screens-panel-backdrop').classList.remove('open');
+  document.querySelectorAll('.screen-item').forEach(el => el.classList.remove('drop-target'));
+  hamburgerBtn.classList.remove('dragging-active');
+}
+
+function renderScreensList() {
+  const list = document.getElementById('screens-list');
+  list.innerHTML = "";
+  (state.screenOrder||[]).forEach(sid => {
+    const s = state.screens[sid];
+    if (!s) return;
+    const cnt = Object.values(state.nodes).filter(n => n.screenId === sid).length;
+    const item = document.createElement('div');
+    item.className = 'screen-item' + (sid === state.currentScreen ? ' active' : '');
+    item.dataset.sid = sid;
+    item.innerHTML = `
+      <div class="screen-dot${sid !== state.currentScreen ? ' inactive' : ''}"></div>
+      <div class="screen-name">${escHtml(s.name)}</div>
+      <div class="screen-count">${cnt} nó${cnt!==1?'s':''}</div>
+      <button style="background:transparent;border:none;color:#94a3b8;font-size:18px;cursor:pointer;padding:4px 6px;touch-action:manipulation;flex-shrink:0;" onclick="event.stopPropagation();openScreenOptions('${sid}')">⋮</button>
+    `;
+    // Clique simples: muda de tela (ou transfere se estiver arrastando)
+    item.addEventListener('pointerup', e => {
+      e.stopPropagation();
+      if (draggingId && canMoveNode && sid !== state.currentScreen) {
+        transferNodeToScreen(draggingId, sid);
+      } else if (!draggingId) {
+        switchScreen(sid);
+      }
+    });
+    // Highlight quando arrastando bolinha sobre a tela
+    item.addEventListener('pointerenter', () => {
+      if (draggingId) item.classList.add('drop-target');
+    });
+    item.addEventListener('pointerleave', () => item.classList.remove('drop-target'));
+    list.appendChild(item);
+  });
+}
+
+function switchScreen(sid) {
+  if (!state.screens[sid]) return;
+  state.screens[state.currentScreen].view = JSON.parse(JSON.stringify(currentView()));
+  state.currentScreen = sid;
+  selectedId = null;
+  closeAllUI();
+  closeScreensPanel();
+  buildUI();
+  save();
+}
+
+function addScreen() {
+  const sid = "s" + Date.now();
+  const num = (state.screenOrder||[]).length + 1;
+  state.screens[sid] = { id:sid, name:`Tela ${num}`, view:{x:window.innerWidth/2,y:window.innerHeight/2,z:1} };
+  state.screenOrder = state.screenOrder || [];
+  state.screenOrder.push(sid);
+  save();
+  switchScreen(sid);
+  setTimeout(() => { openScreensPanel(); setTimeout(() => openScreenOptions(sid), 350); }, 100);
+}
+
+function openScreenOptions(sid) {
+  screenOptionsTarget = sid;
+  const s = state.screens[sid];
+  if (!s) return;
+  document.getElementById('screen-opt-title').innerText = `Opções: ${s.name}`;
+  document.getElementById('screen-name-input').value = s.name;
+  document.getElementById('screen-options-overlay').classList.add('show');
+}
+
+function closeScreenOptions() {
+  document.getElementById('screen-options-overlay').classList.remove('show');
+  screenOptionsTarget = null;
+}
+
+function saveScreenName() {
+  if (!screenOptionsTarget) return;
+  const name = document.getElementById('screen-name-input').value.trim() || "Sem nome";
+  state.screens[screenOptionsTarget].name = name;
+  save(); closeScreenOptions(); renderScreensList();
+  toast("✅ Nome salvo");
+}
+
+function duplicateScreen() {
+  if (!screenOptionsTarget) return;
+  const src = state.screens[screenOptionsTarget];
+  const newSid = "s" + Date.now();
+  state.screens[newSid] = { id:newSid, name:src.name+" (cópia)", view:{x:window.innerWidth/2,y:window.innerHeight/2,z:1} };
+  state.screenOrder.push(newSid);
+  const srcNodes = Object.values(state.nodes).filter(n => n.screenId === screenOptionsTarget);
+  const idMap = {};
+  srcNodes.forEach(n => { idMap[n.id] = "n"+Date.now()+Math.random().toString(36).substr(2,4); });
+  srcNodes.forEach(n => {
+    const copy = JSON.parse(JSON.stringify(n));
+    copy.id = idMap[n.id]; copy.screenId = newSid;
+    if (copy.parentId && idMap[copy.parentId]) copy.parentId = idMap[copy.parentId];
+    else copy.parentId = null;
+    state.nodes[copy.id] = copy;
+  });
+  save(); closeScreenOptions(); toast("✅ Tela duplicada"); renderScreensList();
+}
+
+function requestDeleteScreen() {
+  if (!screenOptionsTarget) return;
+  if ((state.screenOrder||[]).length <= 1) { toast("⚠️ Não pode excluir a única tela."); return; }
+  const input = prompt(`Para excluir "${state.screens[screenOptionsTarget].name}", digite:\n\nAPAGAR`);
+  if (input === null) return;
+  if (input.trim().toLowerCase() !== "apagar") { toast("❌ Palavra incorreta."); return; }
+  const sid = screenOptionsTarget;
+  const nodesInScreen = Object.values(state.nodes).filter(n => n.screenId === sid);
+  state.trash.push({
+    id:"t"+Date.now(), screenId:sid,
+    screen:JSON.parse(JSON.stringify(state.screens[sid])),
+    nodes:JSON.parse(JSON.stringify(nodesInScreen)),
+    deletedAt:Date.now()
+  });
+  nodesInScreen.forEach(n => delete state.nodes[n.id]);
+  delete state.screens[sid];
+  state.screenOrder = state.screenOrder.filter(id => id !== sid);
+  if (state.currentScreen === sid) state.currentScreen = state.screenOrder[0];
+  save(); closeScreenOptions(); closeScreensPanel();
+  switchScreen(state.currentScreen);
+  toast("🗑️ Tela movida para lixeira");
+}
+
+function openScreenCfg() {
+  closeScreensPanel();
+  renderTrashList();
+  document.getElementById('screen-cfg-panel').classList.add('show');
+}
+
+function closeScreenCfg() {
+  document.getElementById('screen-cfg-panel').classList.remove('show');
+}
+
+function renderTrashList() {
+  const list = document.getElementById('trash-list');
+  if (!state.trash||!state.trash.length) { list.innerHTML='<p style="color:#475569;text-align:center;padding:20px;">Lixeira vazia.</p>'; return; }
+  list.innerHTML="";
+  const now = Date.now();
+  state.trash.forEach(t => {
+    const daysLeft = Math.max(0, 30 - Math.floor((now-t.deletedAt)/86400000));
+    const item = document.createElement('div');
+    item.className = 'trash-item';
+    item.innerHTML = `
+      <div class="trash-item-header">
+        <div class="trash-item-name">${escHtml(t.screen.name)}</div>
+        <div class="trash-item-meta">Expira em ${daysLeft} dia${daysLeft!==1?'s':''} · ${t.nodes.length} nó${t.nodes.length!==1?'s':''}</div>
+      </div>
+      <div class="trash-item-actions">
+        <button class="btn primary small" onclick="restoreScreen('${t.id}')">↩️ Restaurar</button>
+        <button class="btn danger small" onclick="permDeleteScreen('${t.id}')">🗑️ Apagar perm.</button>
+      </div>`;
+    list.appendChild(item);
+  });
+}
+
+function restoreScreen(tid) {
+  const t = state.trash.find(x => x.id === tid);
+  if (!t) return;
+  const newSid = "s"+Date.now();
+  state.screens[newSid] = {...t.screen, id:newSid};
+  state.screenOrder.push(newSid);
+  t.nodes.forEach(n => { n.screenId = newSid; state.nodes[n.id] = n; });
+  state.trash = state.trash.filter(x => x.id !== tid);
+  save(); toast("✅ Tela restaurada"); renderTrashList(); renderScreensList();
+}
+
+function permDeleteScreen(tid) {
+  const t = state.trash.find(x => x.id === tid);
+  if (!t) return;
+  const input = prompt(`Apagar permanentemente "${t.screen.name}"?\nDigite:\n\nAPAGAR`);
+  if (input === null) return;
+  if (input.trim().toLowerCase() !== "apagar") { toast("❌ Palavra incorreta."); return; }
+  state.trash = state.trash.filter(x => x.id !== tid);
+  save(); toast("🗑️ Apagado permanentemente"); renderTrashList();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TRANSFERIR NÓ ENTRE TELAS
+═══════════════════════════════════════════════════════════════ */
+function transferNodeToScreen(nodeId, targetSid) {
+  const n = state.nodes[nodeId];
+  if (!n) return;
+  function transferTree(nid, sid) {
+    const node = state.nodes[nid]; if (!node) return;
+    node.screenId = sid;
+    Object.values(state.nodes).filter(c => c.parentId === nid).forEach(k => transferTree(k.id, sid));
+  }
+  // Vira raiz ao transferir
+  n.parentId = null; n.dist = 0;
+  const tv = state.screens[targetSid].view;
+  n.x = (window.innerWidth/2 - tv.x) / tv.z;
+  n.y = (window.innerHeight/2 - tv.y) / tv.z;
+  transferTree(nodeId, targetSid);
+  save(); buildUI(); closeScreensPanel();
+  toast(`✅ Bolinha transferida para "${state.screens[targetSid].name}"`);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SELEÇÃO MÚLTIPLA
+═══════════════════════════════════════════════════════════════ */
+let selectMode = false;
+let selStart = null, selRect = null;
+let multiSelected = []; // ids
+let multiClipboard = null; // { nodes: [...], cut: bool }
+
+function startSelectMode() {
+  closeScreenCfg();
+  selectMode = true;
+  multiSelected = [];
+  document.getElementById('select-mode-bar').classList.add('show');
+  document.getElementById('sel-mode-label').innerText = 'Arraste para selecionar bolinhas';
+  buildUI();
+}
+
+function exitSelectMode() {
+  selectMode = false;
+  multiSelected = [];
+  selStart = null;
+  document.getElementById('select-mode-bar').classList.remove('show');
+  document.getElementById('sel-rect').style.display = 'none';
+  document.getElementById('sel-actions').classList.remove('show');
+  buildUI();
+}
+
+function updateSelRect(x1,y1,x2,y2) {
+  const r = document.getElementById('sel-rect');
+  const left = Math.min(x1,x2), top = Math.min(y1,y2);
+  const w = Math.abs(x2-x1), h = Math.abs(y2-y1);
+  r.style.cssText = `display:block;left:${left}px;top:${top}px;width:${w}px;height:${h}px;`;
+}
+
+function finishSelection(x1,y1,x2,y2) {
+  const v = currentView();
+  const rx1=(Math.min(x1,x2)-v.x)/v.z, rx2=(Math.max(x1,x2)-v.x)/v.z;
+  const ry1=(Math.min(y1,y2)-v.y)/v.z, ry2=(Math.max(y1,y2)-v.y)/v.z;
+  multiSelected = Object.values(state.nodes)
+    .filter(n => n.screenId===state.currentScreen && n.x>=rx1&&n.x<=rx2&&n.y>=ry1&&n.y<=ry2)
+    .map(n => n.id);
+  document.getElementById('sel-rect').style.display = 'none';
+  buildUI();
+  if (multiSelected.length > 0) {
+    document.getElementById('sel-mode-label').innerText = `${multiSelected.length} bolinha${multiSelected.length!==1?'s':''} selecionada${multiSelected.length!==1?'s':''}`;
+    document.getElementById('sel-actions').classList.add('show');
+  } else {
+    document.getElementById('sel-mode-label').innerText = 'Nenhuma bolinha selecionada. Tente novamente.';
+    document.getElementById('sel-actions').classList.remove('show');
+  }
+}
+
+function multiCopy(cut) {
+  if (!multiSelected.length) return;
+  // Coleta nós e todos seus descendentes
+  const allIds = new Set();
+  function collectTree(nid) {
+    allIds.add(nid);
+    Object.values(state.nodes).filter(c => c.parentId===nid).forEach(c => collectTree(c.id));
+  }
+  multiSelected.forEach(id => collectTree(id));
+  multiClipboard = {
+    nodes: [...allIds].map(id => JSON.parse(JSON.stringify(state.nodes[id]))),
+    cut,
+    roots: [...multiSelected]
+  };
+  // Abre painel de telas para escolher destino
+  document.getElementById('sel-actions').classList.remove('show');
+  document.getElementById('sel-mode-label').innerText = cut ? '✂️ Recortado! Escolha a tela destino →' : '📋 Copiado! Escolha a tela destino →';
+  openScreensPanel();
+}
+
+// Quando o usuário escolhe uma tela no painel (no modo multi-select)
+function pasteMultiToScreen(targetSid) {
+  if (!multiClipboard) return;
+  const { nodes, cut, roots } = multiClipboard;
+  const idMap = {};
+  nodes.forEach(n => { idMap[n.id] = "n"+Date.now()+Math.random().toString(36).substr(2,5); });
+  // Descobre o centro do grupo
+  const rootNodes = nodes.filter(n => roots.includes(n.id));
+  const cx = rootNodes.reduce((s,n)=>s+n.x,0)/rootNodes.length;
+  const cy = rootNodes.reduce((s,n)=>s+n.y,0)/rootNodes.length;
+  const tv = state.screens[targetSid].view;
+  const tx = (window.innerWidth/2-tv.x)/tv.z - cx;
+  const ty = (window.innerHeight/2-tv.y)/tv.z - cy;
+  nodes.forEach(n => {
+    const copy = JSON.parse(JSON.stringify(n));
+    copy.id = idMap[n.id];
+    copy.screenId = targetSid;
+    copy.x = n.x + tx;
+    copy.y = n.y + ty;
+    if (copy.parentId && idMap[copy.parentId]) copy.parentId = idMap[copy.parentId];
+    else if (roots.includes(n.id)) copy.parentId = null;
+    state.nodes[copy.id] = copy;
+  });
+  if (cut) {
+    nodes.forEach(n => delete state.nodes[n.id]);
+  }
+  multiClipboard = null;
+  multiSelected = [];
+  save(); buildUI(); closeScreensPanel(); exitSelectMode();
+  toast(`✅ Colado em "${state.screens[targetSid].name}"`);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CLIPBOARD (cópia individual)
+═══════════════════════════════════════════════════════════════ */
+let clipboard = null;
+
+function copyNode(cut) {
+  if (!selectedId) return;
+  clipboard = { nodeId: selectedId, cut };
+  document.getElementById('clipboard-label').innerText = cut ? "✂️ Recortado" : "📋 Copiado";
+  document.getElementById('clipboard-bar').classList.add('show');
+  closeAllUI();
+  toast(cut ? "✂️ Nó recortado" : "📋 Nó copiado");
+}
+
+function clearClipboard() {
+  clipboard = null;
+  document.getElementById('clipboard-bar').classList.remove('show');
+}
+
+function openBranchMenu() {
+  document.getElementById('branch-sheet').classList.add('open');
+  document.getElementById('sheet').classList.remove('open');
+  const hasPaste = clipboard && state.nodes[clipboard.nodeId];
+  document.getElementById('paste-btn-wrap').style.display = hasPaste ? 'block' : 'none';
+}
+
+function closeBranchMenu() { document.getElementById('branch-sheet').classList.remove('open'); }
+
+function pasteAsChild() {
+  if (!clipboard || !selectedId) return;
+  const srcId = clipboard.nodeId;
+  const src = state.nodes[srcId];
+  if (!src) { clearClipboard(); closeBranchMenu(); return; }
+  const p = state.nodes[selectedId];
+  // Copia recursiva do nó e filhos
+  function copyTree(nid, newParentId) {
+    const n = state.nodes[nid]; if (!n) return;
+    const newId = "n"+Date.now()+Math.random().toString(36).substr(2,5);
+    const copy = JSON.parse(JSON.stringify(n));
+    copy.id = newId; copy.parentId = newParentId; copy.screenId = state.currentScreen;
+    if (newParentId === selectedId) { copy.x = p.x+150; copy.y = p.y; }
+    state.nodes[newId] = copy;
+    Object.values(state.nodes).filter(c => c.parentId===nid && c.id!==nid).forEach(c => copyTree(c.id, newId));
+    return newId;
+  }
+  copyTree(srcId, selectedId);
+  if (clipboard.cut) {
+    function removeTree(nid) {
+      Object.values(state.nodes).filter(c => c.parentId===nid).forEach(k => removeTree(k.id));
+      delete state.nodes[nid];
+    }
+    removeTree(srcId);
+    clearClipboard();
+  }
+  save(); buildUI(); closeBranchMenu();
+  toast("✅ Colado como filho (com todas as filhas)");
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MARCADORES
+═══════════════════════════════════════════════════════════════ */
+function syncMarkerRead(nodeId) {
+  const n = state.nodes[nodeId]; if (!n) return;
+  const marker = getMarker(n);
+  if (!marker) return;
+  Object.values(state.nodes).forEach(other => {
+    if (other.id !== nodeId && getMarker(other) === marker) other.lastRead = n.lastRead;
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ANDROID BACK
+═══════════════════════════════════════════════════════════════ */
+history.pushState({teia:true},'');
+window.addEventListener('popstate', () => {
+  if (selectMode) { exitSelectMode(); history.pushState({teia:true},''); return; }
+  if (screensPanelOpen) { closeScreensPanel(); history.pushState({teia:true},''); return; }
+  if (document.getElementById('heat-config').style.display !== 'none') { closeHeatConfig(); history.pushState({teia:true},''); return; }
+  if (document.getElementById('screen-options-overlay').classList.contains('show')) { closeScreenOptions(); history.pushState({teia:true},''); return; }
+  if (document.getElementById('screen-cfg-panel').classList.contains('show')) { closeScreenCfg(); history.pushState({teia:true},''); return; }
+  if (document.getElementById('branch-sheet').classList.contains('open')) { closeBranchMenu(); history.pushState({teia:true},''); return; }
+  const openPanels = ['reader','editor','backup-panel','priority-panel'].filter(id => document.getElementById(id).classList.contains('show'));
+  if (openPanels.length > 0) {
+    const top = openPanels[openPanels.length-1];
+    if (top==='reader') closeReader(); else if (top==='editor') cancelEditor(); else closePanel(top);
+    history.pushState({teia:true},''); return;
+  }
+  if (document.getElementById('sheet').classList.contains('open')) { closeAllUI(); history.pushState({teia:true},''); return; }
+  history.pushState({teia:true},'');
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   SINO
+═══════════════════════════════════════════════════════════════ */
+const muteTrigger = document.getElementById("mute-trigger");
+let bellPressTimer=null, bellActivated=false;
+muteTrigger.addEventListener('pointerdown', e => {
+  e.stopPropagation(); bellActivated=false;
+  bellPressTimer = setTimeout(() => { bellActivated=true; openHeatConfig(); }, 600);
+});
+muteTrigger.addEventListener('pointerup', e => {
+  e.stopPropagation(); clearTimeout(bellPressTimer);
+  if (!bellActivated) toggleHeat(); bellActivated=false;
+});
+muteTrigger.addEventListener('pointercancel', () => { clearTimeout(bellPressTimer); bellActivated=false; });
+
+function openHeatConfig() {
+  if (!selectedId) return;
+  const n = state.nodes[selectedId];
+  document.getElementById('heat-days-input').value = n.heatDays||5;
+  document.getElementById('marker-input-heat').value = n.marker||"";
+  document.getElementById('heat-config').style.display = 'block';
+}
+function closeHeatConfig() { document.getElementById('heat-config').style.display = 'none'; }
+function saveHeatConfig() {
+  if (!selectedId) return;
+  const val = parseInt(document.getElementById('heat-days-input').value);
+  if (isNaN(val)||val<1) { alert("Número inválido."); return; }
+  state.nodes[selectedId].heatDays = val;
+  state.nodes[selectedId].marker = document.getElementById('marker-input-heat').value.trim();
+  save(); buildUI(); closeHeatConfig(); toast("✅ Configurações salvas");
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BACKUP
+═══════════════════════════════════════════════════════════════ */
+function openBackupPanel() { renderImportBackups(); openPanel('backup-panel'); }
+
+function renderImportBackups() {
+  const backups = JSON.parse(localStorage.getItem(BACKUP_KEY)||"[]");
+  const container = document.getElementById("import-backups");
+  if (!backups.length) { container.innerHTML='<p style="color:#475569;font-size:13px;text-align:center;padding:10px 0;">Nenhum backup salvo ainda.</p>'; return; }
+  container.innerHTML = backups.map((b,i) => {
+    const d = new Date(b.date);
+    const label = d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    const nc = Object.keys((b.state&&b.state.nodes)||{}).length;
+    const sc = Object.keys((b.state&&b.state.screens)||{}).length;
+    return `<div class="import-backup-item">
+      <div>
+        <div style="font-weight:700;font-size:13px;">${label}</div>
+        <div style="color:#94a3b8;font-size:12px;">${nc} tópico${nc!==1?'s':''} · ${sc} tela${sc!==1?'s':''}</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn small" onclick="restoreImportBackup(${i},false)">↩️ Subst.</button>
+        <button class="btn small primary" onclick="restoreImportBackup(${i},true)">+ Adicionar</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function restoreImportBackup(idx, addOnly) {
+  const backups = JSON.parse(localStorage.getItem(BACKUP_KEY)||"[]");
+  if (!backups[idx]) return;
+  if (!confirm(`Restaurar backup?\nAção: ${addOnly?'Adicionar telas':'Substituir tudo'}`)) return;
+  const toRestore = backups[idx];
+  backups.unshift({date:new Date().toISOString(), state:JSON.parse(JSON.stringify(state))});
+  backups.splice(idx+1,1);
+  if (backups.length>10) backups.splice(10);
+  localStorage.setItem(BACKUP_KEY, JSON.stringify(backups));
+  if (addOnly) {
+    const rs = toRestore.state;
+    if (rs&&rs.screens) {
+      Object.values(rs.screens).forEach(s => {
+        const newSid="s"+Date.now()+Math.random().toString(36).substr(2,3);
+        state.screens[newSid]={...s,id:newSid}; state.screenOrder.push(newSid);
+        if (rs.nodes) Object.values(rs.nodes).filter(n=>n.screenId===s.id).forEach(n=>{
+          const newNid="n"+Date.now()+Math.random().toString(36).substr(2,5);
+          state.nodes[newNid]={...n,id:newNid,screenId:newSid};
+        });
+      });
+    } else if (rs&&rs.nodes) {
+      Object.values(rs.nodes).forEach(n=>{
+        const newNid="n"+Date.now()+Math.random().toString(36).substr(2,5);
+        state.nodes[newNid]={...n,id:newNid,screenId:state.currentScreen};
+      });
+    }
+  } else { state = toRestore.state; }
+  migrate(); save(); buildUI(); renderImportBackups();
+  toast("✅ Backup restaurado!");
+}
+
+function exportData() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"text/plain"}));
+  a.download = "teia_backup_"+new Date().toISOString().slice(0,10)+".txt";
+  a.click();
+}
+
+function importFromFile(input) {
+  if (!input.files[0]) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const incoming = JSON.parse(r.result);
+      const isNew = incoming&&incoming.screens;
+      const isLegacy = incoming&&incoming.nodes&&!incoming.screens;
+      if (!isNew&&!isLegacy) { input.value=""; alert("Arquivo inválido."); return; }
+      const nc = Object.keys(incoming.nodes||{}).length;
+      const choice = confirm(`📤 Importar (${nc} tópico${nc!==1?'s':''})\n\nOK = Substituir tudo\nCancelar = Adicionar`);
+      const backups = JSON.parse(localStorage.getItem(BACKUP_KEY)||"[]");
+      backups.unshift({date:new Date().toISOString(), state:JSON.parse(JSON.stringify(state))});
+      if (backups.length>10) backups.splice(10);
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(backups));
+      if (choice) {
+        state = isNew ? incoming : {...defaultState(), nodes:incoming.nodes};
+      } else {
+        if (isNew&&incoming.screens) {
+          Object.values(incoming.screens).forEach(s=>{
+            const newSid="s"+Date.now()+Math.random().toString(36).substr(2,3);
+            state.screens[newSid]={...s,id:newSid}; state.screenOrder.push(newSid);
+            if (incoming.nodes) Object.values(incoming.nodes).filter(n=>n.screenId===s.id).forEach(n=>{
+              const newNid="n"+Date.now()+Math.random().toString(36).substr(2,5);
+              state.nodes[newNid]={...n,id:newNid,screenId:newSid};
+            });
+          });
+        } else if (isLegacy&&incoming.nodes) {
+          Object.values(incoming.nodes).forEach(n=>{
+            const newNid="n"+Date.now()+Math.random().toString(36).substr(2,5);
+            state.nodes[newNid]={...n,id:newNid,screenId:state.currentScreen};
+          });
+        }
+      }
+      migrate(); save(); buildUI(); input.value=""; closePanel("backup-panel");
+      toast("✅ Importado com sucesso!");
+    } catch(e) { input.value=""; alert("Arquivo inválido."); }
+  };
+  r.readAsText(input.files[0]);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   EVENTOS DE PONTEIRO (touch + mouse unificado)
+═══════════════════════════════════════════════════════════════ */
+const app = document.getElementById('app');
+const trigger = document.getElementById('create-trigger');
+
+let lastP = [], initialDist=0, initialZoom=1;
+let longPressTimer=null, startPos={x:0,y:0}, pendingPos={x:0,y:0};
+let globalPaused=false, geoMode=false, geoMotherId=null;
+let touchStartTime=0, canMoveNode=false;
+let lastSearchText="", currentSearchIdx=0;
+let listSearchResults=[], listSearchShownCount=0, listSearchTerm="";
+let readerFromList=false;
+let editorNewNodeId=null, editorOrigTitle=null, editorOrigDesc=null;
+let selectedId=null, draggingId=null, dragPointerId=null;
+
+// Seleção múltipla: rastro do ponteiro no modo sel
+let selPointer=null;
+
+const IGNORE_TARGETS = '.card,.top-bar,.overlay-panel,#create-trigger,#geo-done-btn,#backup-trigger,#heat-config,#mute-trigger,#screens-panel,#screen-options-overlay,#clipboard-bar,#select-mode-bar,#sel-actions,#paste-fab,#screen-cfg-panel';
+
+app.addEventListener('pointerdown', e => {
+  if (e.target.closest(IGNORE_TARGETS)) return;
+
+  // Modo seleção múltipla
+  if (selectMode && !e.target.closest('.node')) {
+    selPointer = e.pointerId;
+    selStart = {x:e.clientX, y:e.clientY};
+    document.getElementById('sel-actions').classList.remove('show');
+    return;
+  }
+
+  lastP.push(e);
+  startPos = {x:e.clientX, y:e.clientY};
+  touchStartTime = Date.now();
+
+  if (lastP.length === 2) {
+    initialDist = Math.hypot(lastP[0].clientX-lastP[1].clientX, lastP[0].clientY-lastP[1].clientY);
+    initialZoom = currentView().z;
+    return;
+  }
+
+  const nodeEl = e.target.closest('.node');
+  if (nodeEl) {
+    draggingId = nodeEl.id.replace('dom-','');
+    dragPointerId = e.pointerId;
+    setTimeout(() => { if (draggingId) canMoveNode=true; }, 180);
+  } else {
+    longPressTimer = setTimeout(() => {
+      if (lastP.length===1 && !draggingId && !geoMode) {
+        pendingPos = {x:e.clientX, y:e.clientY};
+        trigger.style.left = (e.clientX+90)+"px";
+        trigger.style.top = e.clientY+"px";
+        trigger.style.display = "flex";
+      }
+    }, 700);
+  }
+}, {passive:true});
+
+app.addEventListener('pointermove', e => {
+  // Seleção múltipla
+  if (selectMode && selStart && e.pointerId===selPointer) {
+    updateSelRect(selStart.x, selStart.y, e.clientX, e.clientY);
+    return;
+  }
+
+  const idx = lastP.findIndex(p => p.pointerId===e.pointerId);
+  if (idx !== -1) lastP[idx] = e;
+
+  if (lastP.length === 2) {
+    const d = Math.hypot(lastP[0].clientX-lastP[1].clientX, lastP[0].clientY-lastP[1].clientY);
+    if (initialDist > 0) {
+      const v = currentView();
+      const newZ = initialZoom*(d/initialDist);
+      const mx=(lastP[0].clientX+lastP[1].clientX)/2, my=(lastP[0].clientY+lastP[1].clientY)/2;
+      v.x=mx-(mx-v.x)*(newZ/v.z); v.y=my-(my-v.y)*(newZ/v.z); v.z=newZ;
+    }
+    return;
+  }
+
+  if (Math.hypot(e.clientX-startPos.x, e.clientY-startPos.y) > 10) clearTimeout(longPressTimer);
+
+  if (draggingId && canMoveNode && e.pointerId===dragPointerId) {
+    const n = state.nodes[draggingId];
+    const v = currentView();
+    n.x = (e.clientX-v.x)/v.z;
+    n.y = (e.clientY-v.y)/v.z;
+    if (n.parentId && state.nodes[n.parentId]) {
+      const p = state.nodes[n.parentId];
+      n.dist = Math.hypot(n.x-p.x, n.y-p.y);
+      n.angle = Math.atan2(n.y-p.y, n.x-p.x);
+      if (geoMode && n.parentId===geoMotherId) syncGeoFamily(draggingId);
+    }
+    const dom = document.getElementById('dom-'+draggingId);
+    if (dom) { dom.style.left=n.x+"px"; dom.style.top=n.y+"px"; }
+  } else if (lastP.length===1 && !draggingId) {
+    const v = currentView();
+    v.x += e.movementX; v.y += e.movementY;
+    document.getElementById('scene').classList.add('is-panning');
+  }
+}, {passive:true});
+
+app.addEventListener('pointerup', e => {
+  // Seleção múltipla
+  if (selectMode && selStart && e.pointerId===selPointer) {
+    finishSelection(selStart.x, selStart.y, e.clientX, e.clientY);
+    selStart=null; selPointer=null;
+    return;
+  }
+
+  // Só libera o nó se for o dedo/ponteiro que estava arrastando
+  const isDragPointer = (e.pointerId === dragPointerId);
+
+  if (isDragPointer) {
+    const moved = Math.hypot(e.clientX-startPos.x, e.clientY-startPos.y) < 12;
+    const nodeEl = e.target.closest('.node');
+    if (nodeEl && moved && (Date.now()-touchStartTime) < 350) {
+      selectNode(nodeEl.id.replace('dom-',''));
+    }
+
+    if (draggingId) {
+      // Transfere se o painel estiver aberto e o ponteiro estiver sobre uma tela
+      if (screensPanelOpen) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const screenItem = el && el.closest('.screen-item');
+        if (screenItem) {
+          const sid = screenItem.dataset.sid;
+          if (sid && sid !== state.currentScreen) transferNodeToScreen(draggingId, sid);
+        }
+      }
+      save();
+      const dom = document.getElementById('dom-'+draggingId);
+      if (dom) dom.classList.remove('is-dragging');
+    }
+
+    draggingId=null; dragPointerId=null; canMoveNode=false;
+    hamburgerBtn.classList.remove('dragging-active');
+  }
+
+  clearTimeout(longPressTimer);
+  lastP = lastP.filter(p => p.pointerId!==e.pointerId);
+  if (!draggingId) document.getElementById('scene').classList.remove('is-panning');
+}, {passive:true});
+
+// Cancela drag se pointer sair da janela — só limpa se for o ponteiro de drag
+app.addEventListener('pointercancel', e => {
+  lastP = lastP.filter(p => p.pointerId!==e.pointerId);
+  if (e.pointerId === dragPointerId) {
+    if (draggingId) { const dom=document.getElementById('dom-'+draggingId); if(dom) dom.classList.remove('is-dragging'); }
+    draggingId=null; dragPointerId=null; canMoveNode=false;
+    hamburgerBtn.classList.remove('dragging-active');
+  }
+  if (!draggingId) document.getElementById('scene').classList.remove('is-panning');
+}, {passive:true});
+
+/* ── SCROLL MOUSE = ZOOM ── */
+app.addEventListener('wheel', e => {
+  if (e.target.closest('.card,.top-bar,.overlay-panel,#screens-panel,#screen-options-overlay,#heat-config,#clipboard-bar')) return;
+  e.preventDefault();
+  const v = currentView();
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  const newZ = Math.min(Math.max(v.z * factor, 0.05), 20);
+  // Só move a câmera se o zoom realmente mudou (evita drift nos limites)
+  if (newZ !== v.z) {
+    const mx=e.clientX, my=e.clientY;
+    v.x = mx-(mx-v.x)*(newZ/v.z);
+    v.y = my-(my-v.y)*(newZ/v.z);
+    v.z = newZ;
+  }
+}, {passive:false});
+
+/* ── DUPLO CLIQUE = CRIAR NÓ (PC) ── */
+app.addEventListener('dblclick', e => {
+  if (e.target.closest('.node,.card,.top-bar,.overlay-panel,#screens-panel,#screen-options-overlay,#heat-config,#create-trigger,#geo-done-btn,#backup-trigger,#clipboard-bar,#select-mode-bar')) return;
+  if (geoMode || selectMode) return;
+  pendingPos = {x:e.clientX, y:e.clientY};
+  trigger.style.left = (e.clientX+90)+"px";
+  trigger.style.top = e.clientY+"px";
+  trigger.style.display = "flex";
+});
+
+/* ── CLIQUE DIREITO NO NÓ = MENU ── */
+app.addEventListener('contextmenu', e => {
+  const nodeEl = e.target.closest('.node');
+  if (nodeEl) { e.preventDefault(); selectNode(nodeEl.id.replace('dom-','')); }
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   CRIAÇÃO DE NÓ
+═══════════════════════════════════════════════════════════════ */
+function confirmCreation() {
+  // Se há multiClipboard esperando para colar, cola tudo
+  if (multiClipboard) {
+    const { nodes, cut, roots } = multiClipboard;
+    const idMap = {};
+    nodes.forEach(n => { idMap[n.id]="n"+Date.now()+Math.random().toString(36).substr(2,5); });
+    const rootNodes = nodes.filter(n => roots.includes(n.id));
+    const cx = rootNodes.reduce((s,n)=>s+n.x,0)/rootNodes.length;
+    const cy = rootNodes.reduce((s,n)=>s+n.y,0)/rootNodes.length;
+    const v = currentView();
+    const tx = (pendingPos.x-v.x)/v.z - cx;
+    const ty = (pendingPos.y-v.y)/v.z - cy;
+    nodes.forEach(n => {
+      const copy = JSON.parse(JSON.stringify(n));
+      copy.id = idMap[n.id]; copy.screenId = state.currentScreen;
+      copy.x = n.x+tx; copy.y = n.y+ty;
+      if (copy.parentId&&idMap[copy.parentId]) copy.parentId=idMap[copy.parentId];
+      else if (roots.includes(n.id)) copy.parentId=null;
+      state.nodes[copy.id]=copy;
+    });
+    if (cut) nodes.forEach(n => delete state.nodes[n.id]);
+    multiClipboard=null;
+    trigger.style.display="none";
+    document.getElementById('paste-fab').classList.remove('show');
+    save(); buildUI();
+    toast("✅ Colado!");
+    return;
+  }
+  const id = "n"+Date.now();
+  const v = currentView();
+  state.nodes[id] = {
+    id, title:"Tópico", desc:"",
+    x:(pendingPos.x-v.x)/v.z, y:(pendingPos.y-v.y)/v.z,
+    parentId:null, speed:0, dist:0, angle:0, scale:1.2,
+    lastRead:Date.now(), heatEnabled:true, heatDays:5,
+    screenId:state.currentScreen, marker:""
+  };
+  trigger.style.display="none";
+  buildUI(); selectNode(id); openEditorNew(id);
+}
+
+function showPastePoint() {
+  // Esconde o FAB, ativa o modo de escolher ponto
+  document.getElementById('paste-fab').classList.remove('show');
+  toast("Segure no canvas para escolher onde colar");
+  // O próximo long-press vai colar
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   VISUALIZAÇÃO
+═══════════════════════════════════════════════════════════════ */
+function getHierarchy(id) {
+  let l=0, c=state.nodes[id];
+  while (c&&c.parentId) { l++; c=state.nodes[c.parentId]; }
+  return l;
+}
+
+function nodeColor(n) {
+  const level = getHierarchy(n.id);
+  const base = 45 + level*8;
+  if (!n.heatEnabled) return `hsl(215,55%,${base}%)`;
+  const days = (Date.now()-n.lastRead)/86400000;
+  const heatDays = n.heatDays||5;
+  if (days < heatDays) return `hsl(215,60%,${base}%)`;
+  const excess = days-heatDays;
+  return `hsl(0,85%,${Math.max(15,40-excess*3)}%)`;
+}
+
+function updateNodeVis(id) {
+  const n = state.nodes[id];
+  const dom = document.getElementById("dom-"+id);
+  if (!dom) return;
+  const size = Math.max(100-getHierarchy(id)*10,55)*(n.scale||1.0);
+  dom.style.width = dom.style.height = size+"px";
+  dom.style.backgroundColor = nodeColor(n);
+  // Z-index
+  if (id === draggingId) dom.style.zIndex = "99999";
+  else if (selectedId===id) dom.style.zIndex = "25";
+  else dom.style.zIndex = n.heatEnabled ? "10" : "5";
+
+  const nameEl = dom.querySelector('.name');
+  nameEl.innerText = n.title;
+  nameEl.style.fontSize = Math.min((size*1.7)/Math.max(n.title.length,5), size*0.28)+"px";
+
+  // Marcador badge
+  let badge = dom.querySelector('.marker-badge');
+  const marker = getMarker(n);
+  if (marker) {
+    if (!badge) { badge=document.createElement('div'); badge.className='marker-badge'; dom.appendChild(badge); }
+    badge.innerText = marker[0].toUpperCase(); badge.title = marker;
+  } else if (badge) badge.remove();
+}
+
+function buildUI() {
+  const container = document.getElementById("nodes");
+  container.innerHTML = "";
+  Object.values(state.nodes).filter(n => n.screenId===state.currentScreen).forEach(n => {
+    const div = document.createElement("div");
+    div.id = "dom-"+n.id;
+    let cls = "node";
+    if (selectedId===n.id) cls += " selected";
+    if (n.id===draggingId) cls += " is-dragging";
+    if (multiSelected.includes(n.id)) cls += " multi-selected";
+    div.className = cls;
+    div.innerHTML = '<div class="name"></div>';
+    container.appendChild(div);
+    updateNodeVis(n.id);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LOOP DE ANIMAÇÃO
+═══════════════════════════════════════════════════════════════ */
+function tick() {
+  const svg = document.getElementById("edges");
+  svg.innerHTML = "";
+  const v = currentView();
+  Object.values(state.nodes).filter(n => n.screenId===state.currentScreen).forEach(n => {
+    if (n.parentId && state.nodes[n.parentId]) {
+      const p = state.nodes[n.parentId];
+      if (draggingId!==n.id && !globalPaused) {
+        n.angle += (n.reverse ? -n.speed : n.speed)*0.0015;
+        n.x = p.x+Math.cos(n.angle)*n.dist;
+        n.y = p.y+Math.sin(n.angle)*n.dist;
+      }
+      const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",n.x+50000); line.setAttribute("y1",n.y+50000);
+      line.setAttribute("x2",p.x+50000); line.setAttribute("y2",p.y+50000);
+      line.setAttribute("stroke","rgba(96,165,250,0.15)");
+      line.setAttribute("stroke-width",1.8*v.z);
+      svg.appendChild(line);
+    }
+    const dom = document.getElementById("dom-"+n.id);
+    if (dom) { dom.style.left=n.x+"px"; dom.style.top=n.y+"px"; updateNodeVis(n.id); }
+  });
+  document.getElementById("scene").style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`;
+  requestAnimationFrame(tick);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SELEÇÃO DE NÓ
+═══════════════════════════════════════════════════════════════ */
+function selectNode(id) {
+  selectedId = id;
+  const n = state.nodes[id];
+  document.getElementById("vSc").innerText = (n.scale||1.0).toFixed(1);
+  document.getElementById("vSp").innerText = (n.speed||0).toFixed(1);
+  document.getElementById("rSc").value = n.scale||1.0;
+  document.getElementById("rSp").value = n.speed||0;
+  document.getElementById("mute-trigger").innerText = n.heatEnabled ? "🔔" : "🔕";
+  trigger.style.display = "none";
+  document.getElementById("sheet").classList.add("open");
+  document.getElementById("branch-sheet").classList.remove("open");
+  buildUI();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONTROLES
+═══════════════════════════════════════════════════════════════ */
+function toggleConfig() { document.getElementById("config-ui").classList.toggle("show"); }
+function toggleHeat() {
+  if (!selectedId) return;
+  const n = state.nodes[selectedId]; n.heatEnabled = !n.heatEnabled;
+  document.getElementById("mute-trigger").innerText = n.heatEnabled ? "🔔" : "🔕";
+  save();
+}
+function toggleDir() { if (selectedId) { state.nodes[selectedId].reverse=!state.nodes[selectedId].reverse; save(); } }
+function togglePause() { globalPaused=!globalPaused; document.getElementById("pause-btn").innerText=globalPaused?"▶️":"⏸️"; }
+function resetCamera() { const v=currentView(); v.x=window.innerWidth/2; v.y=window.innerHeight/2; v.z=1; }
+
+document.getElementById("rSc").oninput = e => {
+  if (!selectedId) return;
+  state.nodes[selectedId].scale = parseFloat(e.target.value);
+  document.getElementById("vSc").innerText = state.nodes[selectedId].scale.toFixed(1);
+  if (geoMode) syncGeoFamily(selectedId);
+};
+document.getElementById("rSp").oninput = e => {
+  if (!selectedId) return;
+  state.nodes[selectedId].speed = parseFloat(e.target.value);
+  document.getElementById("vSp").innerText = state.nodes[selectedId].speed.toFixed(1);
+  if (geoMode) syncGeoFamily(selectedId);
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   FILHO
+═══════════════════════════════════════════════════════════════ */
+function addChild() {
+  const id="n"+Date.now(), p=state.nodes[selectedId];
+  state.nodes[id] = {
+    id, title:"Novo", desc:"",
+    x:p.x+150, y:p.y, parentId:selectedId,
+    speed:0.2, dist:180, angle:Math.random()*6,
+    scale:Math.max(0.5,(p.scale||1.0)*0.8),
+    lastRead:Date.now(), heatEnabled:true, heatDays:5,
+    screenId:state.currentScreen, marker:""
+  };
+  buildUI(); closeBranchMenu(); selectNode(id); openEditorNew(id);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LEITOR
+═══════════════════════════════════════════════════════════════ */
+function openReader() {
+  const n = state.nodes[selectedId];
+  n.lastRead=Date.now(); syncMarkerRead(selectedId); save();
+  document.getElementById("rt").innerText = n.title;
+  document.getElementById("rd").innerText = n.desc||"";
+  readerFromList=false; openPanel("reader");
+}
+
+function openReaderFromList(id) {
+  const n = state.nodes[id]; if (!n) return;
+  const v = currentView();
+  v.z=1/(n.scale||1); v.x=(window.innerWidth/2)-(n.x*v.z); v.y=(window.innerHeight/2)-(n.y*v.z);
+  selectNode(id);
+  n.lastRead=Date.now(); syncMarkerRead(id); save();
+  document.getElementById("rt").innerText = n.title;
+  const raw = n.desc||"";
+  if (listSearchTerm) {
+    const esc=listSearchTerm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const rx=new RegExp('('+esc+')','gi');
+    document.getElementById("rd").innerHTML = raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>').replace(rx,'<mark>$1</mark>');
+  } else { document.getElementById("rd").innerText=raw; }
+  readerFromList=true;
+  document.getElementById('reader').style.zIndex='3500';
+  openPanel("reader");
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   EDITOR
+═══════════════════════════════════════════════════════════════ */
+function openEditorNew(id) {
+  editorNewNodeId=id; editorOrigTitle=null; editorOrigDesc=null;
+  document.getElementById("et").value = state.nodes[id].title;
+  document.getElementById("ed").value = state.nodes[id].desc;
+  openPanel("editor");
+}
+function openEditor() {
+  editorNewNodeId=null;
+  editorOrigTitle=state.nodes[selectedId].title;
+  editorOrigDesc=state.nodes[selectedId].desc;
+  document.getElementById("et").value=editorOrigTitle;
+  document.getElementById("ed").value=editorOrigDesc;
+  openPanel("editor");
+}
+function cancelEditor() {
+  if (editorNewNodeId) {
+    delete state.nodes[editorNewNodeId]; editorNewNodeId=null; selectedId=null;
+    buildUI(); document.getElementById("sheet").classList.remove("open");
+  } else {
+    if (editorOrigTitle!==null) state.nodes[selectedId].title=editorOrigTitle;
+    if (editorOrigDesc!==null) state.nodes[selectedId].desc=editorOrigDesc;
+    editorOrigTitle=null; editorOrigDesc=null; buildUI();
+  }
+  closePanel("editor");
+}
+function saveData() {
+  const targetId = editorNewNodeId||selectedId;
+  state.nodes[targetId].title=document.getElementById("et").value;
+  state.nodes[targetId].desc=document.getElementById("ed").value;
+  editorNewNodeId=null; editorOrigTitle=null; editorOrigDesc=null;
+  save(); buildUI(); closePanel("editor");
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   EXCLUIR
+═══════════════════════════════════════════════════════════════ */
+function delNode() {
+  if (confirm("Apagar este tópico?")) {
+    delete state.nodes[selectedId]; save(); buildUI(); closeAllUI();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BUSCA
+═══════════════════════════════════════════════════════════════ */
+function executeSearch() {
+  const q = document.getElementById("search-input").value.toLowerCase().trim();
+  if (!q) return;
+  const nodes = Object.values(state.nodes).filter(n => n.screenId===state.currentScreen && (n.title.toLowerCase().includes(q)||(n.desc||"").toLowerCase().includes(q)));
+  if (!nodes.length) return alert("Nenhum tópico encontrado nesta tela.");
+  if (q===lastSearchText) currentSearchIdx=(currentSearchIdx+1)%nodes.length;
+  else { lastSearchText=q; currentSearchIdx=0; }
+  const t=nodes[currentSearchIdx];
+  const v=currentView();
+  v.z=1/(t.scale||1); v.x=(window.innerWidth/2)-(t.x*v.z); v.y=(window.innerHeight/2)-(t.y*v.z);
+  selectNode(t.id);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PRIORIDADES
+═══════════════════════════════════════════════════════════════ */
+function nodeRatio(n) { return (Date.now()-(n.lastRead||0))/86400000/(n.heatDays||5); }
+
+function openPriorityList() {
+  document.getElementById('priority-screen-name').innerText = state.screens[state.currentScreen].name;
+  renderPriorityList(); clearListSearch(); openPanel("priority-panel");
+}
+
+function renderPriorityList() {
+  const list = document.getElementById("priority-list");
+  list.innerHTML = "";
+  const all = Object.values(state.nodes).filter(n=>n.screenId===state.currentScreen).sort((a,b) => {
+    const mA=!a.heatEnabled, mB=!b.heatEnabled;
+    if (mA&&!mB) return 1; if (!mA&&mB) return -1; if (mA&&mB) return 0;
+    const rA=nodeRatio(a), rB=nodeRatio(b);
+    const ovA=rA>=1, ovB=rB>=1;
+    if (ovA&&ovB) return rB-rA; if (ovA) return -1; if (ovB) return 1;
+    return (Date.now()-(b.lastRead||0))-(Date.now()-(a.lastRead||0));
+  });
+  if (!all.length) { list.innerHTML='<p style="color:#94a3b8;text-align:center;margin-top:30px;">Nenhum tópico nesta tela.</p>'; return; }
+  all.forEach(n => {
+    const days=(Date.now()-(n.lastRead||0))/86400000;
+    const ratio=nodeRatio(n), color=nodeColor(n);
+    const item=document.createElement("div");
+    item.className="priority-item";
+    let sub;
+    if (!n.heatEnabled) sub='';
+    else if (ratio>=1) sub=`${days.toFixed(1)} dias sem revisar (${ratio.toFixed(1)}x o limite)`;
+    else sub=`Lido há ${days.toFixed(1)} dias · limite: ${n.heatDays||5} dias`;
+    const mkBadge=getMarker(n)?`<span style="margin-left:6px;background:#f59e0b;color:#000;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">${escHtml(getMarker(n))}</span>`:'';
+    item.innerHTML=`<div class="priority-dot" style="background:${color}"></div><div class="priority-info"><div class="priority-title">${escHtml(n.title)}${mkBadge}</div>${sub?`<div class="priority-sub">${sub}</div>`:''}</div>`;
+    item.onclick=()=>{
+      closePanel("priority-panel");
+      const v=currentView(); v.z=1/(n.scale||1); v.x=(window.innerWidth/2)-(n.x*v.z); v.y=(window.innerHeight/2)-(n.y*v.z);
+      selectNode(n.id);
+    };
+    list.appendChild(item);
+  });
+}
+
+function listSearch() {
+  const q=document.getElementById("list-search-input").value.trim(); if (!q) return;
+  const qL=q.toLowerCase();
+  if (q!==listSearchTerm) { listSearchTerm=q; listSearchShownCount=0; listSearchResults=Object.values(state.nodes).filter(n=>n.screenId===state.currentScreen&&(n.title.toLowerCase().includes(qL)||(n.desc||"").toLowerCase().includes(qL))); }
+  if (!listSearchResults.length) { document.getElementById("list-search-results").innerHTML='<p style="color:#94a3b8;font-size:13px;text-align:center;padding:8px 0;">Nenhum resultado.</p>'; return; }
+  if (listSearchShownCount<listSearchResults.length) listSearchShownCount++;
+  renderListSearchResults();
+}
+
+function renderListSearchResults() {
+  const container=document.getElementById("list-search-results");
+  if (!listSearchResults.length||listSearchShownCount===0) { container.innerHTML=''; return; }
+  const esc=listSearchTerm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const rx=new RegExp('('+esc+')','gi');
+  function hl(t){ return (t||"").replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>').replace(rx,'<mark>$1</mark>'); }
+  let html=`<div style="font-size:12px;color:#475569;margin-bottom:8px;">Mostrando ${listSearchShownCount} de ${listSearchResults.length} — pressione 🔍 para mais</div>`;
+  for (let i=0;i<listSearchShownCount;i++) {
+    const n=listSearchResults[i], color=nodeColor(n), preview=(n.desc||"").substring(0,180);
+    html+=`<div class="search-result-card" style="border-color:${color}" onclick="openReaderFromList('${n.id}')"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><div style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0;"></div><div style="font-weight:700;font-size:14px;flex:1;">${hl(n.title)}</div><div style="font-size:11px;color:var(--accent);font-weight:700;">📖 LER</div></div>${n.desc?`<div style="font-size:12px;color:#94a3b8;line-height:1.5;">${hl(preview)}${n.desc.length>180?'...':''}</div>`:'<div style="font-size:12px;color:#475569;">(sem descrição)</div>'}</div>`;
+  }
+  container.innerHTML=html;
+}
+
+function clearListSearch() {
+  listSearchTerm=""; listSearchResults=[]; listSearchShownCount=0;
+  const inp=document.getElementById("list-search-input"); if(inp) inp.value="";
+  const res=document.getElementById("list-search-results"); if(res) res.innerHTML="";
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   GEOMETRIA
+═══════════════════════════════════════════════════════════════ */
+function syncGeoFamily(leaderId) {
+  if (!geoMode||!state.nodes[leaderId]) return;
+  const l=state.nodes[leaderId]; if (!l.parentId) return;
+  const sibs=Object.values(state.nodes).filter(n=>n.parentId===l.parentId);
+  if (sibs.length<2) return;
+  const step=(Math.PI*2)/sibs.length;
+  sibs.sort((a,b)=>a.id.localeCompare(b.id));
+  const lIdx=sibs.findIndex(s=>s.id===leaderId);
+  sibs.forEach((n,i)=>{ if(n.id!==leaderId){ n.dist=l.dist; n.angle=l.angle+(i-lIdx)*step; n.scale=l.scale; n.speed=l.speed; } });
+  buildUI();
+}
+
+function enterGeoMode() {
+  if (!selectedId) return;
+  const n=state.nodes[selectedId];
+  if (!n.parentId) { alert("💎 Geometria só funciona em nós ramificados."); return; }
+  const sibs=Object.values(state.nodes).filter(s=>s.parentId===n.parentId);
+  if (sibs.length<2) { alert("💎 Geometria precisa de pelo menos 2 irmãos."); return; }
+  geoMode=true; geoMotherId=n.parentId;
+  closeAllUI();
+  document.getElementById("geo-done-btn").style.display="block";
+}
+
+function exitGeoMode() {
+  geoMode=false; geoMotherId=null;
+  document.getElementById("geo-done-btn").style.display="none";
+  save();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════════════ */
+buildUI();
+tick();
+</script>
+</body>
+</html>
